@@ -10,6 +10,11 @@ public interface PublicacionService {
 
     List<Publicacion> listarActivas();
 
+    List<Publicacion> listarActivas(
+            Integer idCategoria,
+            Integer idEmprendimiento
+    );
+
     List<Publicacion> listarTodas();
 
     List<Publicacion> listarPorPropietario(

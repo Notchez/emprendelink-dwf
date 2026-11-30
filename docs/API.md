@@ -41,6 +41,8 @@ Ejemplo:
 GET /emprendelink/api/v1/publicaciones
 ```
 
+El puerto depende de la configuración de GlassFish. Las pruebas locales del catálogo en Sprint IV se realizaron utilizando el puerto 8081.
+
 ## 3. Convenciones generales
 
 - Solicitudes y respuestas JSON con `application/json`.
@@ -227,75 +229,55 @@ Errores:
 
 ## 7. Emprendimientos
 
-Los recursos de esta sección son públicos y solo muestran negocios visibles mediante los Services existentes.
+Los recursos de esta sección son públicos y solo muestran negocios visibles mediante los Services existentes. No requieren autenticación.
 
 ### GET /emprendimientos
 
 Listar emprendimientos activos y visibles.
 
-Respuesta:
-
-```http
-200 OK
-```
+Respuesta: `200 OK`
 
 ```json
 [
   {
-    "idEmprendimiento": 10,
-    "nombre": "Tienda Ejemplo",
-    "descripcion": "Productos locales",
-    "contacto": "7000-0000",
-    "logoUrl": null,
-    "idCategoria": 2,
-    "nombreCategoria": "Alimentos"
+    "id": 1,
+    "nombre": "Panadería Ruiz",
+    "descripcion": "Pan artesanal y repostería preparada diariamente."
   }
 ]
 ```
 
-Sin resultados:
-
-```json
-[]
-```
+Si no existen resultados, devuelve `200 OK` con `[]`.
 
 ### GET /emprendimientos/{id}
 
 Consultar un emprendimiento visible por ID.
 
-Respuesta:
-
-```http
-200 OK
-```
-
-El cuerpo utiliza el mismo objeto de emprendimiento definido anteriormente.
+Respuesta: `200 OK` con un objeto EmprendimientoDTO.
 
 Errores:
 
-- `400 Bad Request`: ID inválido.
+- `400 Bad Request`: identificador inválido.
 - `404 Not Found`: emprendimiento inexistente o no visible.
 
 ### GET /emprendimientos/{id}/publicaciones
 
-Listar las publicaciones visibles de un negocio.
+Listar las publicaciones visibles de un emprendimiento.
 
-Respuesta:
+Respuesta: `200 OK` con un arreglo de objetos PublicacionDTO.
 
-```http
-200 OK
-```
-
-El cuerpo es un arreglo de objetos `PublicacionDTO`.
+Si el emprendimiento existe, pero no tiene publicaciones visibles, devuelve `200 OK` con `[]`.
 
 Errores:
 
-- `400 Bad Request`: ID inválido.
-- `404 Not Found`: negocio inexistente o no visible.
+- `400 Bad Request`: identificador inválido.
+- `404 Not Found`: emprendimiento inexistente o no visible.
+
+La consulta utiliza el filtro por emprendimiento desde la capa de persistencia, conservando las reglas de visibilidad del servicio.
 
 ## 8. Publicaciones
 
-Los endpoints públicos solo exponen publicaciones visibles conforme a `PublicacionService`.
+Los endpoints del catálogo son públicos y únicamente exponen publicaciones visibles conforme a PublicacionService.
 
 ### GET /publicaciones
 
@@ -303,70 +285,112 @@ Listar publicaciones visibles.
 
 Filtros opcionales:
 
-```text
-texto
-categoria
-emprendimiento
-```
+| Parámetro | Tipo | Descripción |
+|---|---|---|
+| texto | String | Búsqueda parcial por nombre o descripción. |
+| categoria | Integer | Identificador positivo de categoría. |
+| emprendimiento | Integer | Identificador positivo de emprendimiento. |
 
-Ejemplo:
+Reglas de búsqueda:
+
+- No distingue entre mayúsculas y minúsculas.
+- No distingue acentos.
+- Elimina espacios al inicio y al final del texto.
+- Permite un máximo de 150 caracteres.
+- Los filtros pueden utilizarse individualmente o combinarse.
+- Los filtros combinados deben cumplirse simultáneamente.
+- Un texto vacío no restringe los resultados.
+- Los identificadores deben estar entre 1 y 2147483647.
+- Los filtros inválidos devuelven HTTP 400 en JSON.
+
+Ejemplos:
 
 ```http
-GET /publicaciones?texto=cafe&categoria=2
+GET /publicaciones
+GET /publicaciones?texto=pan
+GET /publicaciones?texto=DISENO
+GET /publicaciones?categoria=1
+GET /publicaciones?emprendimiento=1
+GET /publicaciones?categoria=1&emprendimiento=1&texto=pan
 ```
 
-Respuesta:
-
-```http
-200 OK
-```
+Respuesta: `200 OK`
 
 ```json
 [
   {
-    "idPublicacion": 25,
-    "idEmprendimiento": 10,
-    "idCategoria": 2,
-    "tipo": "PRODUCTO",
-    "nombre": "Café artesanal",
-    "descripcion": "Café de producción local",
-    "imagenUrl": null,
-    "precio": 5.50,
-    "stock": 20
+    "emprendimientoId": 1,
+    "id": 1,
+    "precio": 2.50,
+    "stock": 40,
+    "titulo": "Pan francés (docena)"
   }
 ]
 ```
 
-Para publicaciones de tipo `SERVICIO`, el stock puede representarse como `0` según las reglas de dominio.
+Para publicaciones de tipo SERVICIO, el stock puede representarse como 0 según las reglas de dominio.
 
-Sin resultados:
+Si no existen coincidencias, devuelve `200 OK` con:
 
 ```json
 []
 ```
 
-Los filtros deben aplicarse sin exponer publicaciones o negocios inactivos.
-
-Errores:
-
-- `400 Bad Request`: filtros incorrectos.
-
 ### GET /publicaciones/{id}
 
-Consultar una publicación visible.
+Consultar una publicación visible por identificador.
 
-Respuesta:
-
-```http
-200 OK
-```
-
-El cuerpo utiliza el objeto de publicación definido anteriormente.
+Respuesta: `200 OK` con un objeto PublicacionDTO.
 
 Errores:
 
-- `400 Bad Request`: ID inválido.
+- `400 Bad Request`: identificador inválido.
 - `404 Not Found`: publicación inexistente o no visible.
+
+### 8.1 Reglas de visibilidad
+
+Una publicación es visible cuando:
+
+- La publicación está activa.
+- Su categoría está activa.
+- Su emprendimiento está activo.
+- El propietario del emprendimiento está activo.
+
+Estas condiciones se mantienen tanto en los listados como en las consultas individuales.
+
+### 8.2 Optimización de consultas
+
+PublicacionService incorpora el método:
+
+```java
+listarActivas(Integer idCategoria, Integer idEmprendimiento)
+```
+
+El servicio selecciona la consulta DAO correspondiente:
+
+- Sin filtros de ID: listarTodos().
+- Con categoría: listarPorCategoria().
+- Con emprendimiento: listarPorEmprendimiento().
+- Con ambos filtros: listarPorEmprendimiento() y filtrado adicional por categoría.
+
+La búsqueda por texto se realiza sobre los resultados mediante normalización Unicode.
+
+Esta implementación evita recuperar todas las publicaciones cuando existe un filtro de categoría o emprendimiento, reutilizando los DAO existentes. No se realizaron mediciones comparativas de rendimiento.
+
+### 8.3 Seguridad del catálogo
+
+Los endpoints implementados permiten consultas públicas GET.
+
+Las reglas de acceso también reconocen HEAD como método de lectura.
+
+No existen operaciones REST de creación, modificación o eliminación de publicaciones en estos endpoints públicos.
+
+Los identificadores inválidos se validan en los Resources y devuelven HTTP 400, en lugar de solicitar autenticación incorrectamente.
+
+Las operaciones privadas de otros módulos mantienen sus requisitos de autenticación, autorización y protección CSRF.
+
+El ajuste de RouteRules debe revisarse con el responsable de seguridad antes de integrar la rama.
+
 
 ## 9. Pedidos
 
@@ -617,6 +641,7 @@ Códigos principales:
 | 401 | Usuario no autenticado o credenciales inválidas |
 | 403 | Usuario sin permiso o protección CSRF rechazada |
 | 404 | Recurso inexistente o no visible |
+| 405 | Método HTTP no permitido |
 | 409 | Conflicto de negocio |
 | 415 | Tipo de contenido no soportado |
 | 500 | Error interno inesperado |
@@ -761,3 +786,119 @@ No modificar Resources ajenos sin coordinación previa.
 ## 16. Estado del proyecto
 
 Los endpoints de autenticación, emprendimientos, publicaciones, pedidos y health, así como el cliente consumidor, están presentes en el código de Sprint III. Sprint IV centraliza acceso y errores con Spring Context. El estado de pruebas y defectos debe validarse y consolidarse con QA; no confundir implementación con aprobación de regresión.
+
+
+## 17. Verificación del catálogo — Sprint IV
+
+Responsable: Integrante 2 — API REST y Catálogo.
+
+Fecha de verificación: 29 de noviembre de 2026.
+
+### 17.1 Entorno de pruebas
+
+- Java 25.
+- Eclipse GlassFish 8.0.4.
+- MySQL 8.4.
+- Maven.
+- JUnit 5.
+- URL local: http://localhost:8081/emprendelink/api/v1
+
+### 17.2 Pruebas automatizadas
+
+Se ejecutó el ciclo completo de Maven mediante:
+
+```bash
+mvn -B clean verify
+```
+
+Resultado:
+
+```text
+Tests run: 126, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+Pruebas incorporadas por el Integrante 2:
+
+| Clase | Pruebas | Aprobadas |
+|---|---:|---:|
+| CatalogoResourceTest | 23 | 23 |
+| CatalogoRouteRulesTest | 10 | 10 |
+| PublicacionCatalogoServiceTest | 14 | 14 |
+| Total | 47 | 47 |
+
+El proyecto contaba inicialmente con 79 pruebas automatizadas. Después de las mejoras del catálogo, el total asciende a 126 pruebas aprobadas.
+
+Las pruebas unitarias utilizan servicios y DAO simulados cuando corresponde, sin modificar los datos de la base de datos.
+
+### 17.3 Pruebas funcionales en GlassFish
+
+| Caso verificado | HTTP esperado | HTTP obtenido | Resultado |
+|---|---:|---:|---|
+| Estado de la API | 200 | 200 | Aprobado |
+| Listado de emprendimientos | 200 | 200 | Aprobado |
+| Listado de publicaciones | 200 | 200 | Aprobado |
+| Publicación inexistente | 404 | 404 | Aprobado |
+| Ruta REST inexistente | 404 | 404 | Aprobado |
+| Búsqueda por texto pan | 200 | 200 | Aprobado |
+| Búsqueda por texto DISENO | 200 | 200 | Aprobado |
+| Filtro por emprendimiento | 200 | 200 | Aprobado |
+| Filtro por texto y emprendimiento | 200 | 200 | Aprobado |
+| Búsqueda sin coincidencias | 200 | 200 | Aprobado |
+| Filtro de categoría inválido | 400 | 400 | Aprobado |
+| Publicación con ID alfabético | 400 | 400 | Aprobado tras corrección |
+| Publicaciones de emprendimiento existente | 200 | 200 | Aprobado |
+| Publicaciones de emprendimiento inexistente | 404 | 404 | Aprobado |
+| Emprendimiento con ID alfabético | 400 | 400 | Aprobado |
+| Publicaciones de emprendimiento con ID alfabético | 400 | 400 | Aprobado |
+| Pedidos sin autenticación | 401 | 401 | Aprobado |
+| Detalle de publicación existente | 200 | 200 | Aprobado |
+| Filtro por categoría | 200 | 200 | Aprobado |
+| Combinación de tres filtros | 200 | 200 | Aprobado |
+| Identificador cero | 400 | 400 | Aprobado |
+| Identificador negativo | 400 | 400 | Aprobado |
+| Identificador fuera de rango | 400 | 400 | Aprobado |
+| Método DELETE no implementado | 405 | 405 | Aprobado |
+
+Total: 24 casos funcionales verificados satisfactoriamente, incluyendo la repetición del caso corregido.
+
+Las respuestas verificadas utilizaron application/json.
+
+### 17.4 Correcciones implementadas
+
+- Verificación de respuestas HTTP 404 en JSON mediante el manejo centralizado de errores.
+- Corrección de la búsqueda por texto, incluyendo mayúsculas, minúsculas y acentos.
+- Optimización de consultas por categoría y emprendimiento.
+- Validación de identificadores y filtros.
+- Corrección del HTTP 401 incorrecto para identificadores inválidos del catálogo.
+- Conservación de las reglas de visibilidad y del contrato JSON utilizado por el cliente consumidor.
+- Incorporación de 47 pruebas automatizadas.
+
+### 17.5 Ejemplo de respuesta de error verificada
+
+Solicitud:
+
+```http
+GET /publicaciones/abc
+```
+
+Respuesta:
+
+```http
+400 Bad Request
+Content-Type: application/json
+```
+
+```json
+{
+  "error": "Bad Request",
+  "message": "El identificador de publicación debe ser un entero positivo.",
+  "status": 400
+}
+```
+
+### 17.6 Estado de entrega
+
+Las correcciones del catálogo y las pruebas descritas fueron verificadas localmente.
+
+El cierre formal de los defectos DEF-001 y DEF-002, la revisión del ajuste de seguridad y la regresión integral del sistema deben coordinarse con los responsables de seguridad y QA.
