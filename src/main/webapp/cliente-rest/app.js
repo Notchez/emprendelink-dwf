@@ -1,9 +1,19 @@
-
 "use strict";
 
-const API_URL = "/emprendelink/api/v1";
+function resolverApiUrl() {
+    if (window.EMPRENDELINK_API_URL) {
+        return String(window.EMPRENDELINK_API_URL).replace(/\/+$/, "");
+    }
+
+    const segmentos = window.location.pathname.split("/").filter(Boolean);
+    const contexto = segmentos.length > 0 ? `/${segmentos[0]}` : "";
+    return `${contexto}/api/v1`;
+}
+
+const API_URL = resolverApiUrl();
 
 let csrfToken = null;
+let usuarioAutenticado = false;
 let publicaciones = [];
 let carrito = [];
 
@@ -11,8 +21,11 @@ const elemento = (id) => document.getElementById(id);
 
 function mostrarMensaje(texto, tipo = "") {
     const mensaje = elemento("mensaje-general");
+    if (!mensaje) {
+        return;
+    }
     mensaje.textContent = texto;
-    mensaje.className = tipo;
+    mensaje.className = tipo ? `mensaje ${tipo}` : "mensaje";
 }
 
 function obtenerLista(datos) {
@@ -31,8 +44,32 @@ function obtenerLista(datos) {
     throw new Error("La API devolvió un formato de lista inesperado.");
 }
 
+function actualizarEstadoAutenticacion(activa, token = null) {
+    usuarioAutenticado = activa;
+    csrfToken = activa ? token : null;
+
+    const estadoSesion = elemento("estado-sesion");
+    const formLogin = elemento("form-login");
+    const btnLogout = elemento("btn-logout");
+
+    if (estadoSesion) {
+        estadoSesion.textContent = activa
+            ? "Sesión iniciada."
+            : "No has iniciado sesión.";
+    }
+    if (formLogin) {
+        formLogin.hidden = activa;
+    }
+    if (btnLogout) {
+        btnLogout.hidden = !activa;
+    }
+    if (!activa && elemento("lista-pedidos")) {
+        elemento("lista-pedidos").replaceChildren();
+    }
+}
+
 async function solicitarAPI(ruta, opciones = {}) {
-    const metodo = opciones.method || "GET";
+    const metodo = (opciones.method || "GET").toUpperCase();
 
     const headers = {
         Accept: "application/json",
@@ -55,7 +92,7 @@ async function solicitarAPI(ruta, opciones = {}) {
     } catch (error) {
         throw new Error(
             "No fue posible conectar con el servidor. " +
-            "Comprueba que GlassFish esté ejecutándose."
+            "Comprueba que GlassFish esté ejecutándose y la URL base sea correcta."
         );
     }
 
@@ -72,17 +109,23 @@ async function solicitarAPI(ruta, opciones = {}) {
         }
     }
 
+    if (respuesta.status === 401 && ruta !== "/auth/login" && ruta !== "/auth/me") {
+        actualizarEstadoAutenticacion(false, null);
+    }
+
     if (!respuesta.ok) {
         const detalle = datos?.message
             || datos?.mensaje
             || datos?.error
             || `Error HTTP ${respuesta.status}`;
 
-        throw new Error(
+        const err = new Error(
             typeof detalle === "string"
                 ? detalle
                 : `Error HTTP ${respuesta.status}`
         );
+        err.status = respuesta.status;
+        throw err;
     }
 
     return datos;
@@ -91,24 +134,12 @@ async function solicitarAPI(ruta, opciones = {}) {
 async function recuperarSesion() {
     try {
         const sesion = await solicitarAPI("/auth/me");
+        const token = sesion?.csrfToken || sesion?.token || "SESSION_ACTIVE";
 
-        csrfToken = sesion?.csrfToken || null;
-
-        if (!csrfToken) {
-            return;
-        }
-
-        elemento("estado-sesion").textContent = "Sesión iniciada.";
-        elemento("form-login").hidden = true;
-        elemento("btn-logout").hidden = false;
-
+        actualizarEstadoAutenticacion(true, token);
         await cargarPedidos();
-
     } catch (error) {
-        csrfToken = null;
-        elemento("estado-sesion").textContent = "No has iniciado sesión.";
-        elemento("form-login").hidden = false;
-        elemento("btn-logout").hidden = true;
+        actualizarEstadoAutenticacion(false, null);
     }
 }
 
@@ -131,6 +162,7 @@ async function cargarEmprendimientos() {
     const estado = elemento("estado-emprendimientos");
 
     contenedor.replaceChildren();
+    estado.className = "";
     estado.textContent = "Cargando emprendimientos...";
 
     try {
@@ -162,6 +194,7 @@ async function cargarPublicaciones() {
     const estado = elemento("estado-publicaciones");
 
     contenedor.replaceChildren();
+    estado.className = "";
     estado.textContent = "Cargando publicaciones...";
 
     try {
@@ -179,7 +212,6 @@ async function cargarPublicaciones() {
                 || "Publicación";
 
             const descripcion = publicacion.descripcion || "Sin descripción";
-
             const tarjeta = crearTarjeta(nombre, descripcion);
 
             if (publicacion.precio != null) {
@@ -188,15 +220,21 @@ async function cargarPublicaciones() {
                 tarjeta.appendChild(precio);
             }
 
+            if (publicacion.stock != null) {
+                const stockInfo = document.createElement("p");
+                stockInfo.textContent = `Stock disponible: ${Number(publicacion.stock)}`;
+                tarjeta.appendChild(stockInfo);
+            }
+
             const boton = document.createElement("button");
             boton.type = "button";
 
-            if (publicacion.stock <= 0) {
+            const stockNum = Number(publicacion.stock ?? 0);
+            if (stockNum <= 0) {
                 boton.textContent = "Agotado";
                 boton.disabled = true;
             } else {
                 boton.textContent = "Agregar al carrito";
-
                 boton.addEventListener("click", () => {
                     agregarAlCarrito(publicacion);
                 });
@@ -207,7 +245,6 @@ async function cargarPublicaciones() {
         }
 
         estado.textContent = `${publicaciones.length} publicación(es) encontrada(s).`;
-        estado.className = "";
     } catch (error) {
         estado.textContent = error.message;
         estado.className = "error";
@@ -216,6 +253,7 @@ async function cargarPublicaciones() {
 
 function agregarAlCarrito(publicacion) {
     const id = publicacion.idPublicacion ?? publicacion.id;
+    const stockMax = Number(publicacion.stock ?? Infinity);
 
     if (id == null) {
         mostrarMensaje(
@@ -225,7 +263,16 @@ function agregarAlCarrito(publicacion) {
         return;
     }
 
-    const existente = carrito.find(item => item.idPublicacion === id);
+    const existente = carrito.find((item) => item.idPublicacion === id);
+    const cantidadActual = existente ? existente.cantidad : 0;
+
+    if (cantidadActual + 1 > stockMax) {
+        mostrarMensaje(
+            `No puedes agregar más unidades. Stock disponible: ${stockMax}.`,
+            "error"
+        );
+        return;
+    }
 
     if (existente) {
         existente.cantidad++;
@@ -234,7 +281,8 @@ function agregarAlCarrito(publicacion) {
             idPublicacion: id,
             cantidad: 1,
             nombre: publicacion.titulo || publicacion.nombre || "Publicación",
-            precio: Number(publicacion.precio) || 0
+            precio: Number(publicacion.precio) || 0,
+            stock: stockMax
         });
     }
 
@@ -293,6 +341,11 @@ async function iniciarSesion(evento) {
         return;
     }
 
+    const boton = elemento("form-login").querySelector("button");
+    if (boton) {
+        boton.disabled = true;
+    }
+
     try {
         const sesion = await solicitarAPI("/auth/login", {
             method: "POST",
@@ -302,16 +355,18 @@ async function iniciarSesion(evento) {
             body: JSON.stringify({ correo, contrasena })
         });
 
-        csrfToken = sesion?.csrfToken || null;
-
-        elemento("estado-sesion").textContent = "Sesión iniciada.";
-        elemento("form-login").hidden = true;
-        elemento("btn-logout").hidden = false;
+        const token = sesion?.csrfToken || sesion?.token || "SESSION_ACTIVE";
+        actualizarEstadoAutenticacion(true, token);
         elemento("contrasena").value = "";
 
         mostrarMensaje("Inicio de sesión exitoso.", "exito");
+        await cargarPedidos();
     } catch (error) {
         mostrarMensaje(`No se pudo iniciar sesión: ${error.message}`, "error");
+    } finally {
+        if (boton) {
+            boton.disabled = false;
+        }
     }
 }
 
@@ -320,23 +375,18 @@ async function cerrarSesion() {
         await solicitarAPI("/auth/logout", {
             method: "POST"
         });
-
-        csrfToken = null;
-        elemento("estado-sesion").textContent = "No has iniciado sesión.";
-        elemento("form-login").hidden = false;
-        elemento("btn-logout").hidden = true;
-        elemento("lista-pedidos").replaceChildren();
-
-        mostrarMensaje("Sesión cerrada.", "exito");
     } catch (error) {
         mostrarMensaje(error.message, "error");
+    } finally {
+        actualizarEstadoAutenticacion(false, null);
+        mostrarMensaje("Sesión cerrada.", "exito");
     }
 }
 
 async function realizarCheckout(evento) {
     evento.preventDefault();
 
-    if (!csrfToken) {
+    if (!usuarioAutenticado) {
         mostrarMensaje(
             "Debes iniciar sesión como cliente antes de comprar.",
             "error"
@@ -358,7 +408,9 @@ async function realizarCheckout(evento) {
     }
 
     const boton = elemento("form-checkout").querySelector("button");
-    boton.disabled = true;
+    if (boton) {
+        boton.disabled = true;
+    }
 
     try {
         await solicitarAPI("/pedidos/checkout", {
@@ -367,7 +419,7 @@ async function realizarCheckout(evento) {
                 "Content-Type": "application/json"
             },
             body: JSON.stringify({
-                items: carrito.map(item => ({
+                items: carrito.map((item) => ({
                     idPublicacion: item.idPublicacion,
                     cantidad: item.cantidad
                 })),
@@ -381,16 +433,19 @@ async function realizarCheckout(evento) {
         elemento("form-checkout").reset();
 
         mostrarMensaje("¡Pedido realizado correctamente!", "exito");
-        await cargarPedidos();
+        await Promise.all([cargarPedidos(), cargarPublicaciones()]);
     } catch (error) {
         mostrarMensaje(`No se pudo realizar el pedido: ${error.message}`, "error");
     } finally {
-        boton.disabled = false;
+        if (boton) {
+            boton.disabled = false;
+        }
     }
 }
 
 async function cargarPedidos() {
     const contenedor = elemento("lista-pedidos");
+    contenedor.className = "";
     contenedor.textContent = "Cargando pedidos...";
 
     try {
@@ -407,32 +462,30 @@ async function cargarPedidos() {
         for (const pedido of pedidos) {
             const id = pedido.idPedido ?? pedido.id ?? "Sin número";
             const estado = pedido.estado ?? "Sin estado";
+            const total = pedido.total != null ? ` | Total: $${Number(pedido.total).toFixed(2)}` : "";
 
             const tarjeta = crearTarjeta(
                 `Pedido #${id}`,
-                `Estado: ${estado}`
+                `Estado: ${estado}${total}`
             );
 
             contenedor.appendChild(tarjeta);
         }
     } catch (error) {
-        contenedor.textContent = error.message;
-        contenedor.className = "error";
+        contenedor.replaceChildren();
+        const aviso = document.createElement("p");
+        aviso.className = "error";
+        aviso.textContent = error.message;
+        contenedor.appendChild(aviso);
     }
 }
 
-elemento("form-login").addEventListener("submit", iniciarSesion);
-elemento("btn-logout").addEventListener("click", cerrarSesion);
-elemento("form-checkout").addEventListener("submit", realizarCheckout);
-
-elemento("btn-emprendimientos")
-    .addEventListener("click", cargarEmprendimientos);
-
-elemento("btn-publicaciones")
-    .addEventListener("click", cargarPublicaciones);
-
-elemento("btn-pedidos")
-    .addEventListener("click", cargarPedidos);
+elemento("form-login")?.addEventListener("submit", iniciarSesion);
+elemento("btn-logout")?.addEventListener("click", cerrarSesion);
+elemento("form-checkout")?.addEventListener("submit", realizarCheckout);
+elemento("btn-emprendimientos")?.addEventListener("click", cargarEmprendimientos);
+elemento("btn-publicaciones")?.addEventListener("click", cargarPublicaciones);
+elemento("btn-pedidos")?.addEventListener("click", cargarPedidos);
 
 mostrarCarrito();
 cargarEmprendimientos();
