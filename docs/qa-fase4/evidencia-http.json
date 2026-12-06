@@ -1,0 +1,338 @@
+{
+  "sha_local": "d3f44f4e8c9f3839d6fe7ed40f27e53564d131df",
+  "fecha": "2026-12-06",
+  "base": "http://127.0.0.1:18080/emprendelink",
+  "resultados": [
+    {
+      "caso": "QA-16",
+      "ruta": "/api/v1/health",
+      "esperado": "200 JSON",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "status": "UP",
+        "phase": "Fase 4",
+        "apiVersion": "v1",
+        "application": "EmprendeLink"
+      }
+    },
+    {
+      "caso": "QA-05",
+      "ruta": "/api/v1/emprendimientos/999999",
+      "esperado": "404 JSON estructurado",
+      "http": 404,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "error": "Not Found",
+        "message": "Emprendimiento no encontrado.",
+        "status": 404
+      }
+    },
+    {
+      "caso": "QA-05",
+      "ruta": "/api/v1/publicaciones/999999",
+      "esperado": "404 JSON estructurado",
+      "http": 404,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "error": "Not Found",
+        "message": "Publicación no encontrada.",
+        "status": 404
+      }
+    },
+    {
+      "caso": "QA-04",
+      "ruta": "/api/v1/publicaciones",
+      "esperado": "200 con tres publicaciones de semilla",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": [
+        {
+          "emprendimientoId": 2,
+          "id": 3,
+          "precio": 60.0,
+          "stock": 0,
+          "titulo": "Diseño de logo"
+        },
+        {
+          "emprendimientoId": 1,
+          "id": 2,
+          "precio": 15.0,
+          "stock": 5,
+          "titulo": "Pastel de chocolate"
+        },
+        {
+          "emprendimientoId": 1,
+          "id": 1,
+          "precio": 2.5,
+          "stock": 40,
+          "titulo": "Pan francés (docena)"
+        }
+      ]
+    },
+    {
+      "caso": "QA-04",
+      "ruta": "/api/v1/publicaciones?texto=pan",
+      "esperado": "200 con una coincidencia: pan",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": [
+        {
+          "emprendimientoId": 1,
+          "id": 1,
+          "precio": 2.5,
+          "stock": 40,
+          "titulo": "Pan francés (docena)"
+        }
+      ]
+    },
+    {
+      "caso": "QA-04",
+      "ruta": "/api/v1/publicaciones?texto=DISENO",
+      "esperado": "200 con una coincidencia: diseño",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": [
+        {
+          "emprendimientoId": 2,
+          "id": 3,
+          "precio": 60.0,
+          "stock": 0,
+          "titulo": "Diseño de logo"
+        }
+      ]
+    },
+    {
+      "caso": "QA-04",
+      "ruta": "/api/v1/publicaciones?texto=sin-coincidencia-qa",
+      "esperado": "200 y lista vacía",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": []
+    },
+    {
+      "caso": "QA-06",
+      "ruta": "/api/v1/emprendimientos/1/publicaciones",
+      "esperado": "200 con publicaciones vinculadas al emprendimiento 1",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": [
+        {
+          "emprendimientoId": 1,
+          "id": 2,
+          "precio": 15.0,
+          "stock": 5,
+          "titulo": "Pastel de chocolate"
+        },
+        {
+          "emprendimientoId": 1,
+          "id": 1,
+          "precio": 2.5,
+          "stock": 40,
+          "titulo": "Pan francés (docena)"
+        }
+      ]
+    },
+    {
+      "caso": "QA-13",
+      "ruta": "/cliente-rest/index.html",
+      "esperado": "200 HTML del cliente",
+      "http": 200,
+      "tipo": "text/html",
+      "estado": "Aprobado",
+      "evidencia": null
+    },
+    {
+      "caso": "QA-16",
+      "ruta": "/login.xhtml",
+      "esperado": "200 HTML de JSF",
+      "http": 200,
+      "tipo": "text/html",
+      "estado": "Aprobado",
+      "evidencia": null
+    },
+    {
+      "caso": "QA-03",
+      "ruta": "/api/v1/auth/me",
+      "esperado": "401 JSON para sesión anónima",
+      "http": 401,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "error": "Unauthorized",
+        "message": "Es necesario iniciar sesion.",
+        "status": 401
+      }
+    },
+    {
+      "caso": "QA-01",
+      "ruta": "/api/v1/auth/login",
+      "esperado": "200 y rol ROLE_ADMIN",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "rol": "ROLE_ADMIN"
+      }
+    },
+    {
+      "caso": "QA-01",
+      "ruta": "/api/v1/auth/me",
+      "esperado": "200 y sesión ROLE_ADMIN",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "rol": "ROLE_ADMIN"
+      }
+    },
+    {
+      "caso": "QA-01",
+      "ruta": "/api/v1/auth/login",
+      "esperado": "200 y rol ROLE_EMPRENDEDOR",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "rol": "ROLE_EMPRENDEDOR"
+      }
+    },
+    {
+      "caso": "QA-01",
+      "ruta": "/api/v1/auth/me",
+      "esperado": "200 y sesión ROLE_EMPRENDEDOR",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "rol": "ROLE_EMPRENDEDOR"
+      }
+    },
+    {
+      "caso": "QA-01",
+      "ruta": "/api/v1/auth/login",
+      "esperado": "200 y rol ROLE_CLIENTE",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "rol": "ROLE_CLIENTE"
+      }
+    },
+    {
+      "caso": "QA-01",
+      "ruta": "/api/v1/auth/me",
+      "esperado": "200 y sesión ROLE_CLIENTE",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "rol": "ROLE_CLIENTE"
+      }
+    },
+    {
+      "caso": "QA-02",
+      "ruta": "/api/v1/auth/login",
+      "esperado": "401 con contraseña incorrecta",
+      "http": 401,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "error": "Unauthorized",
+        "message": "Es necesario iniciar sesion.",
+        "status": 401
+      }
+    },
+    {
+      "caso": "QA-08",
+      "ruta": "/api/v1/pedidos/checkout",
+      "esperado": "204 al confirmar dos unidades",
+      "http": 204,
+      "tipo": "text/plain",
+      "estado": "Aprobado",
+      "evidencia": null
+    },
+    {
+      "caso": "QA-08",
+      "ruta": "/api/v1/publicaciones/1",
+      "esperado": "Stock 38 desde 40",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "emprendimientoId": 1,
+        "id": 1,
+        "precio": 2.5,
+        "stock": 38,
+        "titulo": "Pan francés (docena)"
+      }
+    },
+    {
+      "caso": "QA-08",
+      "ruta": "/api/v1/pedidos",
+      "esperado": "200 con historial del cliente",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": null
+    },
+    {
+      "caso": "QA-09",
+      "ruta": "/api/v1/pedidos/checkout",
+      "esperado": "409 por cantidad superior al stock",
+      "http": 409,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "error": "Conflict",
+        "message": "No hay existencias suficientes para Pan francés (docena).",
+        "status": 409
+      }
+    },
+    {
+      "caso": "QA-09",
+      "ruta": "/api/v1/publicaciones/1",
+      "esperado": "Stock sin cambios tras el rechazo",
+      "http": 200,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "emprendimientoId": 1,
+        "id": 1,
+        "precio": 2.5,
+        "stock": 38,
+        "titulo": "Pan francés (docena)"
+      }
+    },
+    {
+      "caso": "QA-02",
+      "ruta": "/api/v1/auth/logout",
+      "esperado": "204 al cerrar sesión",
+      "http": 204,
+      "tipo": "text/plain",
+      "estado": "Aprobado",
+      "evidencia": null
+    },
+    {
+      "caso": "QA-02",
+      "ruta": "/api/v1/auth/me",
+      "esperado": "401 después del cierre",
+      "http": 401,
+      "tipo": "application/json",
+      "estado": "Aprobado",
+      "evidencia": {
+        "error": "Unauthorized",
+        "message": "Es necesario iniciar sesion.",
+        "status": 401
+      }
+    }
+  ]
+}
